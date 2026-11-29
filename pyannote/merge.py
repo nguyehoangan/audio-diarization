@@ -1,196 +1,142 @@
-from pathlib import Path
+"""
+Bước 5: ghép phiên âm với kết quả phân tách người nói.
+
+Gán người nói THEO TỪNG TỪ (dùng words.json + diarization_exclusive.csv):
+phòng vang làm ranh giới chuyển lượt bị nhoè, gán theo cả câu dễ đẩy nửa câu
+của người A sang người B. Nếu thiếu words.json thì quay về gán theo câu như cũ.
+
+    python merge.py
+    python merge.py --dir phonghop1vs1_tv --max-gap 1.5
+
+Kết quả: conversation.txt và conversation.csv trong output/<tên>/
+"""
+
+import argparse
+import bisect
 import csv
+import json
 import re
 
-OUTPUT_ROOT = Path("output")
+from common import result_dir
 
-# =========================
-# FIND LATEST RESULT FOLDER
-# =========================
-
-folders = [p for p in OUTPUT_ROOT.iterdir() if p.is_dir()]
-
-if not folders:
-    raise FileNotFoundError("Không tìm thấy thư mục nào trong output")
-
-RESULT_DIR = max(folders, key=lambda p: p.stat().st_mtime)
-
-DIARIZATION_FILE = RESULT_DIR / "diarization.csv"
-TRANSCRIPT_FILE = RESULT_DIR / "transcript.txt"
-MERGED_FILE = RESULT_DIR / "conversation.txt"
-
-print("Using folder:", RESULT_DIR)
+NEAREST_MAX = 1.0   # giây: từ rơi vào khe trống thì lấy người nói gần nhất trong ngưỡng này
 
 
-# =========================
-# LOAD DIARIZATION
-# =========================
-
-speaker_segments = []
-
-with open(DIARIZATION_FILE, "r", encoding="utf-8") as f:
-    reader = csv.DictReader(f)
-
-    for row in reader:
-        speaker_segments.append({
-            "speaker": row["speaker"],
-            "start": float(row["start"]),
-            "end": float(row["end"])
-        })
+def load_turns(path):
+    turns = []
+    with open(path, encoding="utf-8") as f:
+        for row in csv.DictReader(f):
+            turns.append((float(row["start"]), float(row["end"]), row["speaker"]))
+    turns.sort()
+    return turns
 
 
-# =========================
-# LOAD TRANSCRIPT
-# =========================
+class SpeakerLookup:
+    def __init__(self, turns):
+        self.turns = turns
+        self.starts = [t[0] for t in turns]
 
-transcript_segments = []
-
-pattern = re.compile(
-    r"\[(\d+(?:\.\d+)?)s\s*->\s*(\d+(?:\.\d+)?)s\]\s*(.*)"
-)
-
-with open(TRANSCRIPT_FILE, "r", encoding="utf-8") as f:
-    for line in f:
-        line = line.strip()
-
-        match = pattern.match(line)
-
-        if not match:
-            continue
-
-        transcript_segments.append({
-            "start": float(match.group(1)),
-            "end": float(match.group(2)),
-            "text": match.group(3).strip()
-        })
-
-
-# =========================
-# SPEAKER ASSIGNMENT
-# =========================
-
-MAX_NEAREST_DISTANCE = 2.5  # seconds
+    def at(self, start, end, nearest_max=NEAREST_MAX):
+        """Người nói có độ chồng lấn lớn nhất với [start, end]; nếu không có,
+        người nói gần nhất trong nearest_max giây; nếu không, None."""
+        if not self.turns:
+            return None
+        i = bisect.bisect_right(self.starts, end)
+        best, best_ov = None, 0.0
+        nearest, nearest_d = None, float("inf")
+        # chỉ cần xét các lượt quanh vị trí i
+        for s, e, spk in self.turns[max(0, i - 50): i + 1]:
+            ov = min(end, e) - max(start, s)
+            if ov > best_ov:
+                best, best_ov = spk, ov
+            d = s - end if end < s else (start - e if start > e else 0.0)
+            if d < nearest_d:
+                nearest, nearest_d = spk, d
+        if best is not None:
+            return best
+        return nearest if nearest_d <= nearest_max else None
 
 
-def get_speaker(transcript_start, transcript_end):
+def words_mode(words_file, lookup, max_gap):
+    data = json.loads(words_file.read_text(encoding="utf-8"))
+    words = [w for seg in data["segments"] for w in seg["words"]]
 
-    best_speaker = None
-    best_overlap = 0.0
+    labelled, prev = [], "UNKNOWN"
+    for w in words:
+        spk = lookup.at(w["start"], w["end"]) or prev
+        labelled.append((w["start"], w["end"], spk, w["word"]))
+        prev = spk
 
-    # 1. Ưu tiên speaker có overlap lớn nhất
-    for segment in speaker_segments:
-
-        overlap_start = max(
-            transcript_start,
-            segment["start"]
-        )
-
-        overlap_end = min(
-            transcript_end,
-            segment["end"]
-        )
-
-        overlap = max(
-            0.0,
-            overlap_end - overlap_start
-        )
-
-        if overlap > best_overlap:
-            best_overlap = overlap
-            best_speaker = segment["speaker"]
-
-    if best_speaker is not None:
-        return best_speaker
-
-    # 2. Nếu pyannote bỏ sót đoạn speech,
-    # tìm speaker gần nhất
-    transcript_mid = (
-        transcript_start + transcript_end
-    ) / 2
-
-    nearest_speaker = None
-    nearest_distance = float("inf")
-
-    for segment in speaker_segments:
-
-        # khoảng cách từ transcript tới segment
-        if transcript_end < segment["start"]:
-            distance = segment["start"] - transcript_end
-
-        elif transcript_start > segment["end"]:
-            distance = transcript_start - segment["end"]
-
+    utterances = []
+    for s, e, spk, word in labelled:
+        if utterances and utterances[-1]["speaker"] == spk \
+                and s - utterances[-1]["end"] <= max_gap:
+            utterances[-1]["text"] += word
+            utterances[-1]["end"] = e
         else:
-            distance = 0.0
-
-        if distance < nearest_distance:
-            nearest_distance = distance
-            nearest_speaker = segment["speaker"]
-
-    if nearest_distance <= MAX_NEAREST_DISTANCE:
-        return nearest_speaker
-
-    return "UNKNOWN"
+            utterances.append({"speaker": spk, "start": s, "end": e, "text": word})
+    for u in utterances:
+        u["text"] = u["text"].strip()
+    return utterances
 
 
-# =========================
-# MERGE
-# =========================
-
-merged = []
-
-for segment in transcript_segments:
-
-    speaker = get_speaker(
-        segment["start"],
-        segment["end"]
-    )
-
-    merged.append({
-        "speaker": speaker,
-        "start": segment["start"],
-        "end": segment["end"],
-        "text": segment["text"]
-    })
+def segments_mode(transcript_file, lookup, max_gap):
+    """Dự phòng: gán theo câu (hành vi cũ)."""
+    pattern = re.compile(r"\[(\d+(?:\.\d+)?)s\s*->\s*(\d+(?:\.\d+)?)s\]\s*(.*)")
+    utterances = []
+    for line in transcript_file.read_text(encoding="utf-8").splitlines():
+        m = pattern.match(line.strip())
+        if not m:
+            continue
+        s, e, text = float(m.group(1)), float(m.group(2)), m.group(3).strip()
+        spk = lookup.at(s, e, nearest_max=2.5) or "UNKNOWN"
+        if utterances and utterances[-1]["speaker"] == spk \
+                and s - utterances[-1]["end"] <= max_gap:
+            utterances[-1]["text"] += " " + text
+            utterances[-1]["end"] = e
+        else:
+            utterances.append({"speaker": spk, "start": s, "end": e, "text": text})
+    return utterances
 
 
-# =========================
-# COMBINE SAME SPEAKER
-# =========================
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--dir", help="thư mục kết quả trong output/ (mặc định: mới nhất)")
+    ap.add_argument("--max-gap", type=float, default=1.5,
+                    help="gộp các từ/câu cùng người nói nếu cách nhau <= giây")
+    args = ap.parse_args()
 
-combined = []
+    out_dir = result_dir(args.dir)
+    print("Using folder:", out_dir)
 
-for item in merged:
+    diar = out_dir / "diarization_exclusive.csv"
+    if not diar.exists():
+        diar = out_dir / "diarization.csv"
+    lookup = SpeakerLookup(load_turns(diar))
+    print("Diarization:", diar.name)
 
-    if (
-        combined
-        and combined[-1]["speaker"] == item["speaker"]
-        and item["start"] - combined[-1]["end"] <= 2.0
-    ):
-
-        combined[-1]["text"] += " " + item["text"]
-        combined[-1]["end"] = item["end"]
-
+    words_file = out_dir / "words.json"
+    if words_file.exists():
+        print("Chế độ: gán theo từng từ")
+        utterances = words_mode(words_file, lookup, args.max_gap)
     else:
-        combined.append(item.copy())
+        print("Chế độ: gán theo câu (không có words.json)")
+        utterances = segments_mode(out_dir / "transcript.txt", lookup, args.max_gap)
+
+    with open(out_dir / "conversation.txt", "w", encoding="utf-8") as f:
+        for u in utterances:
+            line = f"[{u['start']:.2f}s -> {u['end']:.2f}s] {u['speaker']}: {u['text']}\n"
+            print(line, end="")
+            f.write(line)
+
+    with open(out_dir / "conversation.csv", "w", newline="", encoding="utf-8") as f:
+        w = csv.DictWriter(f, fieldnames=["speaker", "start", "end", "text"])
+        w.writeheader()
+        for u in utterances:
+            w.writerow({**u, "start": round(u["start"], 3), "end": round(u["end"], 3)})
+
+    print("\nSaved:", out_dir / "conversation.txt")
 
 
-# =========================
-# SAVE
-# =========================
-
-with open(MERGED_FILE, "w", encoding="utf-8") as f:
-
-    for item in combined:
-
-        line = (
-            f"[{item['start']:.2f}s -> "
-            f"{item['end']:.2f}s] "
-            f"{item['speaker']}: "
-            f"{item['text']}\n"
-        )
-
-        print(line, end="")
-        f.write(line)
-
-print("\nSaved:", MERGED_FILE)
+if __name__ == "__main__":
+    main()

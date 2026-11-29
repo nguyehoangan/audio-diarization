@@ -1,0 +1,8 @@
+# ffmpeg cần được cài riêng và có trong PATH
+numpy
+scipy
+matplotlib
+torch
+pyannote.audio>=4.0        # speaker-diarization-community-1
+faster-whisper>=1.1        # có model large-v3-turbo, hallucination_silence_threshold
+jiwer                      # WER / CER cho evaluate.py

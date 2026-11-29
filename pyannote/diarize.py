@@ -1,156 +1,118 @@
-import os
-import torch
-import numpy as np
+"""
+Bước 3: phân tách người nói bằng pyannote speaker-diarization-community-1.
 
-from pathlib import Path
-from scipy.io import wavfile
-from pyannote.audio import Pipeline
+    python diarize.py                                 # audio.wav, 2 người
+    python diarize.py --audio audio_light.wav
+    python diarize.py --min-speakers 2 --max-speakers 5
+    python diarize.py --dir phonghop1vs1_tv --min-on 0.25
 
+Kết quả (trong thư mục output/<tên>/):
+  diarization.csv / .rttm                 : kết quả đầy đủ (có đoạn chồng lời)
+  diarization_exclusive.csv / .rttm       : mỗi thời điểm chỉ 1 người nói,
+                                            dùng để ghép với phiên âm (merge.py)
+  result.txt                              : dạng dễ đọc
 
-OUTPUT_ROOT = Path("output")
+Cần biến môi trường HF_TOKEN.
+"""
 
-audio_files = list(OUTPUT_ROOT.glob("*/audio_clean.wav"))
-
-if not audio_files:
-    raise FileNotFoundError("Không tìm thấy audio.wav trong output")
-
-# lấy audio.wav mới nhất
-AUDIO_FILE = max(audio_files, key=lambda p: p.stat().st_mtime)
-
-# kết quả sẽ lưu cùng thư mục với audio.wav đó
-RESULT_DIR = AUDIO_FILE.parent
-
-print("Using audio:", AUDIO_FILE)
-print("Saving result to:", RESULT_DIR)
-
-
-# load pyannote
-
-pipeline = Pipeline.from_pretrained(
-    "pyannote/speaker-diarization-community-1",
-    token=os.environ["HF_TOKEN"]
-)
-
-pipeline.instantiate({
-    "segmentation": {
-        "min_duration_off": 0.3
-    },
-    "clustering": {
-        "threshold": 0.6,
-        "Fa": 0.07,
-        "Fb": 0.8
-    }
-})
-
-# gpu
-
-device = torch.device(
-    "cuda" if torch.cuda.is_available()
-    else "cpu"
-)
-
-pipeline.to(device)
-
-print("Device:", device)
-
-
-# load Wav 
-
-sample_rate, audio = wavfile.read(AUDIO_FILE)
-
-print("Sample rate:", sample_rate)
-print("Original shape:", audio.shape)
-
-
-# int16 -> float32 [-1, 1]
-if audio.dtype == np.int16:
-    audio = audio.astype(np.float32) / 32768.0
-else:
-    audio = audio.astype(np.float32)
-
-
-# Nếu stereo thì chuyển thành mono
-if audio.ndim == 2:
-    audio = audio.mean(axis=1)
-
-
-# pyannote cần dạng [channels, samples]
-waveform = torch.from_numpy(audio).unsqueeze(0)
-
-
-print("Waveform shape:", waveform.shape)
-print("Running diarization...")
-
-
-# diarization
-
-audio_input = {
-    "waveform": waveform,
-    "sample_rate": sample_rate
-}
-
-
-result = pipeline(
-    audio_input,
-    num_speakers=2
-)
-
-diarization = result.speaker_diarization
-
-diarization = result.speaker_diarization
-
-
-# thư mục lưu kết quả của datk1
-RESULT_DIR.mkdir(parents=True, exist_ok=True)
-
-
-# save TXT
-
-result_file = RESULT_DIR / "result.txt"
-
-with open(result_file, "w", encoding="utf-8") as f:
-    
-    for turn, speaker in diarization:
-        line = f"{turn.start:.2f}s -> {turn.end:.2f}s : {speaker}\n"
-
-        print(line, end="")
-        f.write(line)
-
-print("\nSaved result to:", result_file)
-
-
-# save CSV
-
+import argparse
 import csv
+import os
 
-csv_file = RESULT_DIR / "diarization.csv"
+import torch
+from pyannote.audio import Pipeline
+from pyannote.core import Annotation
 
-with open(csv_file, "w", newline="", encoding="utf-8") as f:
-    writer = csv.writer(f)
-
-    writer.writerow([
-        "speaker",
-        "start",
-        "end",
-        "duration"
-    ])
-
-    for turn, speaker in diarization:
-        writer.writerow([
-            speaker,
-            round(turn.start, 3),
-            round(turn.end, 3),
-            round(turn.end - turn.start, 3)
-        ])
-
-print("Saved CSV:", csv_file)
+from common import load_wav, result_dir
 
 
-# save RTTM
+def drop_short(annotation: Annotation, min_on: float) -> Annotation:
+    """Bỏ các lượt nói ngắn hơn min_on giây (thường là tiếng ghế, va chạm)."""
+    if min_on <= 0:
+        return annotation
+    out = Annotation(uri=annotation.uri)
+    for seg, track, label in annotation.itertracks(yield_label=True):
+        if seg.duration >= min_on:
+            out[seg, track] = label
+    return out
 
-rttm_file = RESULT_DIR / "diarization.rttm"
 
-with open(rttm_file, "w", encoding="utf-8") as f:
-    diarization.write_rttm(f)
+def save(annotation: Annotation, out_dir, stem: str):
+    with open(out_dir / f"{stem}.csv", "w", newline="", encoding="utf-8") as f:
+        w = csv.writer(f)
+        w.writerow(["speaker", "start", "end", "duration"])
+        for turn, _, spk in annotation.itertracks(yield_label=True):
+            w.writerow([spk, round(turn.start, 3), round(turn.end, 3),
+                        round(turn.duration, 3)])
+    with open(out_dir / f"{stem}.rttm", "w", encoding="utf-8") as f:
+        annotation.write_rttm(f)
 
-print("Saved RTTM:", rttm_file)
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--dir", help="thư mục kết quả trong output/ (mặc định: mới nhất)")
+    ap.add_argument("--audio", default="audio.wav",
+                    help="file trong thư mục kết quả: audio.wav | audio_light.wav | "
+                         "audio_denoise.wav | audio_clean.wav")
+    ap.add_argument("--num-speakers", type=int, default=2,
+                    help="số người nói cố định (đặt 0 để dùng min/max)")
+    ap.add_argument("--min-speakers", type=int)
+    ap.add_argument("--max-speakers", type=int)
+    ap.add_argument("--min-on", type=float, default=0.25,
+                    help="bỏ lượt nói ngắn hơn ngưỡng này (giây)")
+    ap.add_argument("--no-tuning", action="store_true",
+                    help="dùng tham số mặc định của pipeline thay vì bộ đã chỉnh")
+    args = ap.parse_args()
+
+    out_dir = result_dir(args.dir)
+    audio_file = out_dir / args.audio
+    if not audio_file.exists():
+        raise FileNotFoundError(f"Không tìm thấy {audio_file}")
+    print("Using audio:", audio_file)
+
+    pipeline = Pipeline.from_pretrained(
+        "pyannote/speaker-diarization-community-1",
+        token=os.environ["HF_TOKEN"],
+    )
+    if not args.no_tuning:
+        pipeline.instantiate({
+            "segmentation": {"min_duration_off": 0.3},
+            "clustering": {"threshold": 0.6, "Fa": 0.07, "Fb": 0.8},
+        })
+
+    device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+    pipeline.to(device)
+    print("Device:", device)
+
+    sr, audio = load_wav(audio_file)
+    waveform = torch.from_numpy(audio).unsqueeze(0)   # [channels, samples]
+
+    kwargs = {}
+    if args.num_speakers and args.num_speakers > 0:
+        kwargs["num_speakers"] = args.num_speakers
+    else:
+        if args.min_speakers:
+            kwargs["min_speakers"] = args.min_speakers
+        if args.max_speakers:
+            kwargs["max_speakers"] = args.max_speakers
+    print("Running diarization...", kwargs)
+
+    result = pipeline({"waveform": waveform, "sample_rate": sr}, **kwargs)
+
+    full = drop_short(result.speaker_diarization, args.min_on)
+    exclusive = drop_short(result.exclusive_speaker_diarization, args.min_on)
+
+    save(full, out_dir, "diarization")
+    save(exclusive, out_dir, "diarization_exclusive")
+
+    with open(out_dir / "result.txt", "w", encoding="utf-8") as f:
+        for turn, _, spk in full.itertracks(yield_label=True):
+            line = f"{turn.start:.2f}s -> {turn.end:.2f}s : {spk}\n"
+            print(line, end="")
+            f.write(line)
+
+    print("\nSaved to:", out_dir)
+
+
+if __name__ == "__main__":
+    main()
