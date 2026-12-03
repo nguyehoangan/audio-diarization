@@ -21,9 +21,36 @@ lấn sẽ làm câu ở chỗ nối bị phiên âm hai lần.
 
 import argparse
 import json
+import os
+import site
+import sysconfig
 from pathlib import Path
 
-from faster_whisper import WhisperModel
+
+def add_cuda_dll_dirs():
+    """
+    Windows: CTranslate2 (lõi của faster-whisper) cần cublas64_12.dll và cuDNN 9
+    nhưng không tự tìm trong môi trường ảo. Thêm các thư mục DLL có sẵn vào
+    đường dẫn tìm kiếm trước khi import faster_whisper:
+      - site-packages/nvidia/*/bin  (pip install nvidia-cublas-cu12 nvidia-cudnn-cu12)
+      - site-packages/torch/lib     (torch bản CUDA 12 kèm sẵn các DLL này)
+    """
+    if os.name != "nt":
+        return
+    roots = set(site.getsitepackages()) | {sysconfig.get_paths()["purelib"]}
+    dirs = []
+    for r in map(Path, roots):
+        dirs += [p for p in (r / "nvidia").glob("*/bin") if p.is_dir()]
+        if (r / "torch" / "lib").is_dir():
+            dirs.append(r / "torch" / "lib")
+    for d in dirs:
+        os.add_dll_directory(str(d))
+        os.environ["PATH"] = str(d) + os.pathsep + os.environ.get("PATH", "")
+
+
+add_cuda_dll_dirs()
+
+from faster_whisper import WhisperModel  # noqa: E402  (import sau khi thêm DLL)
 
 from common import load_wav, result_dir
 
