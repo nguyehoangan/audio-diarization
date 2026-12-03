@@ -47,9 +47,17 @@ from common import OUTPUT_ROOT, result_dir
 LINE = re.compile(r"^\s*(?:\[(\d+(?:\.\d+)?)s\s*->\s*(\d+(?:\.\d+)?)s\]\s*)?([^:]+?)\s*:\s*(.*)$")
 
 
+# Tiếng ngập ngừng thuần tuý: tính là lời nói khi chấm DER (có trong ref.rttm)
+# nhưng bỏ khi tính WER/CER vì mô hình phiên âm thường không ghi lại.
+# Không lọc "ừ", "à", "ạ" vì đó là từ có nghĩa trong tiếng Việt.
+FILLERS = re.compile(r"\b(ừm|ờm|ừ+m+|ơ+|ờ+|ư+|hừm|hmm+|ậm|ậm ừ)\b")
+
+
 def normalize(text: str) -> str:
     text = unicodedata.normalize("NFC", text).lower()
     text = re.sub(r"[^\w\s]", " ", text)
+    text = text.replace("vầng", "vâng")
+    text = FILLERS.sub(" ", text)
     return re.sub(r"\s+", " ", text).strip()
 
 

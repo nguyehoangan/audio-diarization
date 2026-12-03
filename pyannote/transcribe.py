@@ -60,7 +60,7 @@ from common import load_wav, result_dir
 # YouTube trong dữ liệu huấn luyện, hay xuất hiện khi audio nhỏ/nhiễu/im lặng.
 HALLUCINATION = re.compile(
     r"subscribe|đăng ký kênh|ghiền mì gõ|bỏ lỡ những video|"
-    r"cảm ơn các bạn đã (theo dõi|xem|lắng nghe)|hẹn gặp lại các bạn|"
+    r"cảm ơn các bạn đã (theo dõi|xem|lắng nghe)|hẹn gặp lại|"
     r"like và share|bấm chuông|vietsub|phụ đề (bởi|được)",
     re.IGNORECASE,
 )

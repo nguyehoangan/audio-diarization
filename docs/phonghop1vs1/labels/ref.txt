@@ -1,0 +1,58 @@
+[4.38s -> 6.17s] An: Em chào thầy ạ, em là Nguyễn Hoàng An
+[6.74s -> 7.57s] Đạt: Hoàng An à
+[63.69s -> 65.48s] Đạt: Chưa báo cáo bao giờ à?
+[68.77s -> 70.33s] An: Bình thường em cắm phát là được luôn mà
+[79.09s -> 80.20s] Đạt: đúng không?
+[80.47s -> 81.86s] An: Em đang duplicate ra
+[140.71s -> 141.50s] Đạt: Làm về cái gì đây?
+[142.30s -> 144.32s] An: Em làm về khảo sát
+[144.32s -> 145.11s] Đạt: Làm đồ án gì đây
+[145.11s -> 146.11s] An: Em làm đồ án một ạ
+[149.37s -> 154.92s] An: Khảo sát ảnh hưởng của cấu trúc metal mesh đến đặc tính RF của transparent FSS
+[155.09s -> 155.60s] Đạt: Ờ
+[157.41s -> 158.43s] An: Thì
+[160.51s -> 162.33s] An: thì về phần đặt vấn đề thì
+[163.41s -> 167.13s] An: Ừm
+[169.01s -> 171.16s] Đạt: Cái bề mặt hướng xuống là cái gì?
+[172.05s -> 173.56s] An: Bề mặt của nó là những
+[176.10s -> 177.05s] An: Thầy hỏi lại
+[177.05s -> 179.95s] Đạt: Cái bề mặt tần số, cái FSS là cái gì
+[180.87s -> 181.91s] An: À cái bề mặt
+[182.15s -> 185.36s] An: Nó là, kiểu ứng dụng hay sao ạ
+[185.61s -> 190.49s] Đạt: Ví dụ như kiểu em tên là gì, em tên, tên của em đấy
+[190.49s -> 192.03s] Đạt: Mô tả nó là cái gì
+[192.45s -> 195.26s] An: À nó là bề mặt chọn lọc tần số
+[196.60s -> 200.88s] Đạt: Dựa theo những cái đường vi dải, đúng không, sắp xếp nó theo kiểu LC
+[199.07s -> 199.81s] An: Dạ vâng
+[201.64s -> 203.77s] Đạt: đúng không, phải mô tả chứ
+[202.11s -> 202.57s] An: Vâng
+[205.29s -> 208.42s] Đạt: Nhìn vào đây đọc thì ai chả đọc được nhưng có hiểu không mới là câu chuyện chứ
+[208.71s -> 209.84s] Đạt: Rồi nói đi xem nào
+[210.54s -> 211.31s] An: À dạ
+[213.33s -> 214.25s] An: Thì à
+[216.99s -> 218.48s] An: Trong đề tài này của em a
+[218.73s -> 219.41s] Đạt: Đồ án nào
+[223.14s -> 224.58s] Đạt: Ơ bạn kia báo cáo rồi đúng không
+[225.52s -> 226.12s] Đạt: Hả
+[226.26s -> 227.65s] Đạt: Đồ án tốt nghiệp đây mà đúng không
+[228.54s -> 229.39s] Đạt: ngồi đây nghe à
+[233.41s -> 245.20s] An: Thì trong về các ứng dụng thì FSS được ứng dụng lên kính hoặc cửa sổ, màn hình, cửa sổ quang học và những bề mặt mà mắt người và cảm biến quang học cần nhìn xuyên qua
+[245.20s -> 246.49s] Đạt: Thế tại sao lại cần cái này
+[247.03s -> 251.05s] Đạt: Đặt vấn đề đúng không, đặt vấn đề đúng không, lý do tại sao lại cần cái này
+[251.05s -> 257.11s] An: Thì để lọc những cái tần số không cần thiết và cho những tần số cần thiết truyền qua
+[256.89s -> 257.59s] Đạt: chính xác
+[258.63s -> 259.57s] Đạt: Thế tại sao mình phải lọc
+[261.46s -> 262.30s] An: Ừm
+[266.34s -> 268.72s] Đạt: Đơn giản bây giờ lý thuyết là mình muốn pass
+[268.96s -> 269.53s] An: À dạ vâng
+[269.53s -> 274.06s] Đạt: Ừ thì muốn tần số mong muốn ý, đúng không, phải cần cái này
+[274.35s -> 278.20s] Đạt: Bây giờ phải giảm nhiễu, giảm ảnh hưởng đa đường, đúng không, cải thiện chất lượng đường truyền
+[276.61s -> 277.24s] An: Dạ vâng
+[278.97s -> 282.69s] Đạt: Đúng không, thì phải nhớ tại sao mình cần cái này là đặt vấn đề đấy còn gì nữa
+[283.65s -> 284.31s] Đạt: Đúng không
+[284.31s -> 284.82s] An: Dạ vâng
+[284.82s -> 286.35s] Đạt: Ừm, tiếp đi xem nào
+[289.32s -> 292.85s] Đạt: RF là cái gì, RF là liên quan đến dẫn điện đúng không
+[292.85s -> 293.36s] An: Dạ vâng
+[293.36s -> 295.21s] Đạt: Sóng chuyển động và quang học nữa đúng không
+[295.21s -> 295.55s] An: Vâng

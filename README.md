@@ -141,28 +141,9 @@ có thể là chuông/thông báo điện thoại.*
 2. Chạy các cấu hình: tiền xử lý {gốc, light, denoise, legacy} × mô hình {medium, turbo, large-v3, PhoWhisper}.
 3. So sánh bằng `evaluate.py`:
    ```bash
-   python evaluate.py --ref-rttm labels/ref.rttm --ref-text labels/ref.txt \
-       --start 300 --end 600 --label "light+turbo"
+   python evaluate.py --ref-rttm labels/ref.rttm --ref-text labels/ref.txt --start 300 --end 600
    ```
-   Ví dụ phần phân tách người nói in ra:
-   ```
-   Phân tách người nói  [300.0s – 600.0s | collar 0.25s]
-     Lời nói trong nhãn chuẩn: 240.0 s
-     Chỉ số                          Tỷ lệ      Giây
-     Miss (bỏ sót lời nói)           5.00%      12.0
-     FA (báo nhầm là lời nói)        7.67%      18.4
-     Confusion (nhầm người nói)      5.43%      13.0
-     DER = Miss + FA + Confusion    18.10%      43.4
-   ```
-   Mỗi lần chạy lưu `output/<tên>/eval.json` và nối một dòng vào `output/eval_log.csv`
-   (DER, Miss, FA, Confusion theo tỷ lệ và giây, WER, CER, cpWER) để lập bảng so sánh các cấu hình.
-   Tuỳ chọn: `--collar 0` (chấm chặt nhất), `--skip-overlap` (bỏ vùng chồng lời),
-   `--hyp-rttm diarization_exclusive.rttm` (chấm bản exclusive).
-   - **DER** = Miss + FA + Confusion, chia cho tổng thời lượng lời nói trong nhãn chuẩn
-   - **Miss**: có người nói nhưng hệ thống bỏ sót (thường do VAD/ngưỡng quá chặt, giọng nhỏ)
-   - **FA** (false alarm): hệ thống báo có lời nói nhưng thực tế không có – với bản ghi này chủ yếu
-     là tiếng ghế, đuôi vang, tiếng ồn
-   - **Confusion**: phát hiện đúng lời nói nhưng gán nhầm người
+   - **DER**: lỗi phân tách người nói (miss / false alarm / confusion)
    - **WER**, **CER**: lỗi phiên âm; CER phản ánh rõ lỗi dấu và âm cuối
    - **cpWER**: lỗi phiên âm có tính việc gán đúng người nói; `cpWER − WER` ≈ phần lỗi do gán sai người
 

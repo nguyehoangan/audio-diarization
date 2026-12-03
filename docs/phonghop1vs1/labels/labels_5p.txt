@@ -1,0 +1,60 @@
+4.382170	6.169074	An: Em chào thầy ạ, em là Nguyễn Hoàng An 
+6.743436	7.573070	Đạt: Hoàng An à
+63.690370	65.477274	Đạt: Chưa báo cáo bao giờ à?
+68.774538	70.327443	An: Bình thường em cắm phát là được luôn mà
+79.091782	80.197961	Đạt: đúng không?
+80.474506	81.857229	An: Em đang duplicate ra 
+140.708067	141.495156	Đạt: Làm về cái gì đây?
+142.303517	144.324421	An: Em làm về khảo sát
+144.324421	145.111509	Đạt: Làm đồ án gì đây
+145.111509	146.111325	An: Em làm đồ án một ạ
+149.366043	154.918210	An: Khảo sát ảnh hưởng của cấu trúc metal mesh đến đặc tính RF của transparent FFS
+155.088391	155.598935	Đạt: Ờ
+157.407112	158.428200	An: Thì
+160.506757	162.330243	An: thì về phần đặt vấn đề thì
+163.410827	167.125335	An: Ừm
+169.011353	171.159892	Đạt: Cái bề mặt hướng xuống là cái gì?
+172.053344	173.563704	An: Bề mặt của nó là những
+176.095151	177.052421	An: Thầy hỏi lại
+177.052421	179.945504	Đạt: Cái bề mặt tần số, cái FSS là cái gì
+180.870866	181.913226	An: À cái bề mặt
+182.147226	185.359399	An: Nó là, kiểu ứng dụng hay sao ạ
+185.614671	190.486112	Đạt: Ví dụ như kiểu em tên là gì, em tên, tên của em đấy
+188.281148	189.598110	Đạt: Ừm
+190.486112	192.028380	Đạt: Mô tả nó là cái gì
+192.453834	195.261826	An: À nó là bề mặt chọn lọc tần số
+196.602004	200.877810	Đạt: Dựa theo những cái đường vi dải, đúng không, sắp xếp nó theo kiểu LC
+199.069634	199.814177	An: Dạ vầng
+201.643626	203.770893	Đạt: đúng không, phải mô tả chứ
+202.107936	202.567448	An: Vầng
+205.289739	208.416822	Đạt: Nhìn vào đây đọc thì ai chả đọc được nhưng có hiểu không mới là câu chuyện chứ
+208.714639	209.842090	Đạt: Rồi nói đi xem nào
+210.544088	211.309904	An: À dạ
+213.330808	214.245533	An: Thì à
+216.989707	218.478794	An: Trong đề tài này của em a
+218.734066	219.414791	Đạt: Đò án nào
+223.137508	224.584050	Đạt: Ơ bạn kia báo cáo rồi đúng không
+225.520047	226.115682	Đạt: Hả
+226.264591	227.647314	Đạt: Đồ án tốt nghiệp đây mà đúng không
+228.540766	229.391673	Đạt: ngồi đây nghe à
+233.412207	245.197266	An: Thì trong về các ứng dụng thì FFS được ứng dụng lên kính hoặc cửa sổ, màn hình, cửa sổ quang học và những bề mặt mà mắt người và cảm biến quang học cần nhìn xuyên qua
+241.685646	242.732462	An: Ừm
+245.197266	246.494898	Đạt: Thế tại sao lại cần cái này
+247.026715	251.047250	Đạt: Đặt vấn đề đúng không, đặt vấn đề đúng không, lý do tại sao lại cần cái này
+251.047250	257.109960	An: Thì để lọc những cái tần số không cần thiết và cho những tần số cần thiết truyền qua
+256.886597	257.588595	Đạt: chính xác
+258.630956	259.566953	Đạt: Thế tại sao mình phải lọc
+261.456960	262.301167	An: Ừm
+266.342298	268.724837	Đạt: Đơn giản bây giờ lý thuyết là mình muốn pass
+268.958837	269.533199	An: À dạ vầng
+269.533199	274.064277	Đạt: Ừ thì muốn tần số mong muốn ý, đúng không, phải cần cái này
+274.351458	278.201811	Đạt: Bây giờ phải giảm nhiễu, giảm ảnh hưởng đa đường, đúng không, cải thiện chất lượng đường truyền
+276.606361	277.244541	An: Dj vầng
+278.967627	282.690344	Đạt: Đúng không, thì phải nhớ tại sao mình cần cái này là đặt vấn đề đấy còn gì nữa
+283.647614	284.307067	Đạt: Đúng không
+284.307067	284.817611	An: Dạ vầng
+284.817611	286.349243	Đạt: Ừm, tiếp đi xem nào
+289.316781	292.848044	Đạt: RF là cái gì, RF là liên quan đến dẫn điện đúng không
+292.848044	293.358588	An: Dạ vầng
+293.358588	295.209310	Đạt: Sóng chuyển động và quang học nữa đúng không
+295.209310	295.549672	An: Vầng
