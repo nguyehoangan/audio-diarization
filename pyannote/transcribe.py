@@ -22,6 +22,7 @@ lấn sẽ làm câu ở chỗ nối bị phiên âm hai lần.
 import argparse
 import json
 import os
+import re
 import site
 import sysconfig
 from pathlib import Path
@@ -55,6 +56,16 @@ from faster_whisper import WhisperModel  # noqa: E402  (import sau khi thêm DLL
 from common import load_wav, result_dir
 
 
+# Câu "ảo giác" quen thuộc của Whisper tiếng Việt: học từ phần chào cuối video
+# YouTube trong dữ liệu huấn luyện, hay xuất hiện khi audio nhỏ/nhiễu/im lặng.
+HALLUCINATION = re.compile(
+    r"subscribe|đăng ký kênh|ghiền mì gõ|bỏ lỡ những video|"
+    r"cảm ơn các bạn đã (theo dõi|xem|lắng nghe)|hẹn gặp lại các bạn|"
+    r"like và share|bấm chuông|vietsub|phụ đề (bởi|được)",
+    re.IGNORECASE,
+)
+
+
 def pick_device(device: str, compute_type: str | None):
     if device == "auto":
         try:
@@ -83,8 +94,14 @@ def main():
     ap.add_argument("--min-speech-ms", type=int, default=250)
     ap.add_argument("--min-silence-ms", type=int, default=400)
     ap.add_argument("--speech-pad-ms", type=int, default=200)
+    ap.add_argument("--no-vad", action="store_true",
+                    help="tắt VAD (dùng khi VAD bỏ sót lời nói nhỏ/đục)")
     ap.add_argument("--hallucination-silence", type=float, default=2.0,
-                    help="bỏ đoạn nghi 'ảo giác' quanh khoảng lặng dài hơn (giây)")
+                    help="bỏ đoạn nghi 'ảo giác' quanh khoảng lặng dài hơn (giây); 0 = tắt")
+    ap.add_argument("--no-speech-threshold", type=float, default=0.6,
+                    help="tăng (vd 0.8) nếu Whisper bỏ qua đoạn có lời nói nhỏ")
+    ap.add_argument("--keep-hallucinations", action="store_true",
+                    help="không lọc các câu 'ảo giác' quen thuộc (subscribe, cảm ơn đã theo dõi...)")
     ap.add_argument("--device", default="auto")
     ap.add_argument("--compute-type", default=None)
     args = ap.parse_args()
@@ -112,7 +129,7 @@ def main():
         language=args.language,
         beam_size=args.beam_size,
         initial_prompt=prompt,
-        vad_filter=True,
+        vad_filter=not args.no_vad,
         vad_parameters=dict(
             threshold=args.vad_threshold,
             min_speech_duration_ms=args.min_speech_ms,
@@ -121,14 +138,20 @@ def main():
         ),
         condition_on_previous_text=False,
         word_timestamps=True,
-        hallucination_silence_threshold=args.hallucination_silence,
+        hallucination_silence_threshold=(args.hallucination_silence
+                                         if args.hallucination_silence > 0 else None),
+        no_speech_threshold=args.no_speech_threshold,
     )
 
-    records = []
+    records, dropped = [], 0
     with open(out_dir / "transcript.txt", "w", encoding="utf-8") as f:
         for seg in segments:
             text = seg.text.strip()
             if not text:
+                continue
+            if not args.keep_hallucinations and HALLUCINATION.search(text):
+                print(f"[bỏ – nghi ảo giác] [{seg.start:.2f}s -> {seg.end:.2f}s] {text}")
+                dropped += 1
                 continue
             line = f"[{seg.start:.2f}s -> {seg.end:.2f}s] {text}\n"
             print(line, end="")
@@ -151,6 +174,9 @@ def main():
                    "audio": args.audio, "segments": records},
                   f, ensure_ascii=False, indent=1)
 
+    if records:
+        print(f"\nCâu đầu tiên bắt đầu ở {records[0]['start']:.1f}s; "
+              f"{len(records)} câu, bỏ {dropped} câu nghi ảo giác")
     print("\nSaved:", out_dir / "transcript.txt", "và words.json")
 
 
