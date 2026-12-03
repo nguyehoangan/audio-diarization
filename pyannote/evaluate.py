@@ -11,8 +11,16 @@ Chuẩn bị nhãn (ví dụ 5 phút có nhiều chuyển lượt + tiếng gh�
     python evaluate.py --ref-rttm labels/ref.rttm --ref-text labels/ref.txt \
         --start 300 --end 600 --dir phonghop1vs1_tv
 
+Kết quả in ra màn hình, lưu vào output/<tên>/eval.json và nối vào
+output/eval_log.csv để so sánh nhiều cấu hình (dùng --label để đặt tên).
+
 Chỉ số:
   DER   : lỗi phân tách người nói (pyannote.metrics), collar mặc định 0.25 s
+          DER = Miss + FA + Confusion, đều chia cho tổng thời lượng lời nói chuẩn
+  Miss  : thời lượng có người nói nhưng hệ thống bỏ sót
+  FA    : thời lượng hệ thống báo có lời nói nhưng thực tế không có
+          (tiếng ghế, tiếng vang, tiếng ồn bị nhận nhầm)
+  Conf. : thời lượng phát hiện đúng lời nói nhưng gán nhầm người
   WER   : lỗi từ của phiên âm (bỏ qua người nói)
   CER   : lỗi ký tự – phản ánh rõ lỗi dấu/âm cuối tiếng Việt
   cpWER : WER khi ghép lời theo từng người nói với hoán vị nhãn tốt nhất;
@@ -20,10 +28,13 @@ Chỉ số:
 """
 
 import argparse
+import csv
 import itertools
+import json
 import re
 import unicodedata
 from collections import defaultdict
+from datetime import datetime
 from pathlib import Path
 
 import jiwer
@@ -31,7 +42,7 @@ from pyannote.core import Segment, Timeline
 from pyannote.database.util import load_rttm
 from pyannote.metrics.diarization import DiarizationErrorRate
 
-from common import result_dir
+from common import OUTPUT_ROOT, result_dir
 
 LINE = re.compile(r"^\s*(?:\[(\d+(?:\.\d+)?)s\s*->\s*(\d+(?:\.\d+)?)s\]\s*)?([^:]+?)\s*:\s*(.*)$")
 
@@ -99,36 +110,100 @@ def main():
     ap.add_argument("--hyp-text", default="conversation.txt")
     ap.add_argument("--start", type=float, default=None, help="đầu đoạn đánh giá (giây)")
     ap.add_argument("--end", type=float, default=None, help="cuối đoạn đánh giá (giây)")
-    ap.add_argument("--collar", type=float, default=0.25)
+    ap.add_argument("--collar", type=float, default=0.25,
+                    help="bỏ qua ±collar giây quanh mỗi ranh giới lượt nói (0 = chặt nhất)")
+    ap.add_argument("--skip-overlap", action="store_true",
+                    help="không tính các vùng hai người nói chồng lên nhau")
+    ap.add_argument("--label", default="",
+                    help="tên cấu hình để ghi vào output/eval_log.csv, vd 'light+turbo'")
     args = ap.parse_args()
 
     out_dir = result_dir(args.dir)
     print("Thư mục:", out_dir)
 
+    row = {
+        "time": datetime.now().isoformat(timespec="seconds"),
+        "dir": out_dir.name,
+        "label": args.label,
+        "hyp_rttm": args.hyp_rttm,
+        "collar": args.collar,
+        "skip_overlap": args.skip_overlap,
+    }
+
     if args.ref_rttm:
-        ref = next(iter(load_rttm(args.ref_rttm).values()))
-        hyp = next(iter(load_rttm(out_dir / args.hyp_rttm).values()))
-        s = args.start if args.start is not None else ref.get_timeline().extent().start
-        e = args.end if args.end is not None else ref.get_timeline().extent().end
-        uem = Timeline([Segment(s, e)])
-        metric = DiarizationErrorRate(collar=args.collar, skip_overlap=False)
-        der = metric(ref, hyp, uem=uem, detailed=True)
-        total = der["total"] or 1
-        print(f"\nDER  = {der['diarization error rate']:.2%}  "
-              f"(miss {der['missed detection'] / total:.2%}, "
-              f"false alarm {der['false alarm'] / total:.2%}, "
-              f"confusion {der['confusion'] / total:.2%})  "
-              f"[{s:.1f}s – {e:.1f}s, collar {args.collar}s]")
+        row.update(diarization_metrics(args, out_dir))
 
     if args.ref_text:
         ref_turns = read_conversation(args.ref_text)
         hyp_turns = read_conversation(out_dir / args.hyp_text, args.start, args.end)
         ref_all = " ".join(t for _, t in ref_turns)
         hyp_all = " ".join(t for _, t in hyp_turns)
-        print(f"WER  = {jiwer.wer(ref_all, hyp_all):.2%}")
-        print(f"CER  = {jiwer.cer(ref_all, hyp_all):.2%}")
         cp, mapping = cpwer(ref_turns, hyp_turns)
-        print(f"cpWER= {cp:.2%}   ánh xạ người nói: {mapping}")
+        row.update({
+            "wer": round(jiwer.wer(ref_all, hyp_all), 4),
+            "cer": round(jiwer.cer(ref_all, hyp_all), 4),
+            "cpwer": round(cp, 4),
+        })
+        print("\nPhiên âm")
+        print(f"  WER   = {row['wer']:.2%}")
+        print(f"  CER   = {row['cer']:.2%}")
+        print(f"  cpWER = {row['cpwer']:.2%}   ánh xạ người nói: {mapping}")
+
+    save(row, out_dir)
+
+
+def diarization_metrics(args, out_dir) -> dict:
+    """DER và các thành phần Miss / False alarm / Confusion (tỷ lệ và giây)."""
+    ref = next(iter(load_rttm(args.ref_rttm).values()))
+    hyp = next(iter(load_rttm(out_dir / args.hyp_rttm).values()))
+    s = args.start if args.start is not None else ref.get_timeline().extent().start
+    e = args.end if args.end is not None else ref.get_timeline().extent().end
+    uem = Timeline([Segment(s, e)])
+
+    metric = DiarizationErrorRate(collar=args.collar, skip_overlap=args.skip_overlap)
+    d = metric(ref, hyp, uem=uem, detailed=True)
+    total = d["total"] or 1.0   # tổng thời lượng lời nói trong nhãn chuẩn (giây)
+
+    m = {
+        "start": round(s, 2), "end": round(e, 2),
+        "ref_speech_s": round(d["total"], 2),
+        "der": round(d["diarization error rate"], 4),
+        "miss": round(d["missed detection"] / total, 4),
+        "fa": round(d["false alarm"] / total, 4),
+        "confusion": round(d["confusion"] / total, 4),
+        "miss_s": round(d["missed detection"], 2),
+        "fa_s": round(d["false alarm"], 2),
+        "confusion_s": round(d["confusion"], 2),
+    }
+
+    print(f"\nPhân tách người nói  [{s:.1f}s – {e:.1f}s | collar {args.collar}s"
+          f"{' | bỏ vùng chồng lời' if args.skip_overlap else ''}]")
+    print(f"  Lời nói trong nhãn chuẩn: {m['ref_speech_s']:.1f} s")
+    print(f"  {'Chỉ số':<28}{'Tỷ lệ':>9}{'Giây':>10}")
+    print(f"  {'Miss (bỏ sót lời nói)':<28}{m['miss']:>9.2%}{m['miss_s']:>10.1f}")
+    print(f"  {'FA (báo nhầm là lời nói)':<28}{m['fa']:>9.2%}{m['fa_s']:>10.1f}")
+    print(f"  {'Confusion (nhầm người nói)':<28}{m['confusion']:>9.2%}{m['confusion_s']:>10.1f}")
+    print(f"  {'DER = Miss + FA + Confusion':<28}{m['der']:>9.2%}"
+          f"{m['miss_s'] + m['fa_s'] + m['confusion_s']:>10.1f}")
+    return m
+
+
+def save(row: dict, out_dir: Path):
+    """Ghi eval.json vào thư mục kết quả và nối một dòng vào output/eval_log.csv."""
+    with open(out_dir / "eval.json", "w", encoding="utf-8") as f:
+        json.dump(row, f, ensure_ascii=False, indent=2)
+
+    log = OUTPUT_ROOT / "eval_log.csv"
+    fields = ["time", "dir", "label", "hyp_rttm", "collar", "skip_overlap",
+              "start", "end", "ref_speech_s", "der", "miss", "fa", "confusion",
+              "miss_s", "fa_s", "confusion_s", "wer", "cer", "cpwer"]
+    new = not log.exists()
+    with open(log, "a", newline="", encoding="utf-8") as f:
+        w = csv.DictWriter(f, fieldnames=fields)
+        if new:
+            w.writeheader()
+        w.writerow({k: row.get(k, "") for k in fields})
+    print(f"\nĐã lưu: {out_dir / 'eval.json'} và {log}")
 
 
 if __name__ == "__main__":
